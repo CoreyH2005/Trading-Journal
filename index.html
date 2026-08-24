@@ -358,14 +358,16 @@
               </div>
             </div>
 
-            <div class="card-title" style="margin:20px 0 4px;">Discipline</div>
-            <div class="card-sub" style="margin-bottom:12px;">Not trading when there's no setup is a skill</div>
-            <div class="review-form-section">
-              <label>Was staying flat the right call?</label>
-              <div class="chip-select" id="ntCorrectChips">
-                <div class="chip" data-ntcorrect="yes">Yes — no valid setup</div>
-                <div class="chip" data-ntcorrect="missed">No — I missed a valid setup</div>
-                <div class="chip" data-ntcorrect="unsure">Not sure</div>
+            <div id="ntDisciplineBlock">
+              <div class="card-title" style="margin:20px 0 4px;">Discipline</div>
+              <div class="card-sub" style="margin-bottom:12px;">Not trading when there's no setup is a skill</div>
+              <div class="review-form-section">
+                <label>Was staying flat the right call?</label>
+                <div class="chip-select" id="ntCorrectChips">
+                  <div class="chip" data-ntcorrect="yes">Yes — no valid setup</div>
+                  <div class="chip" data-ntcorrect="missed">No — I missed a valid setup</div>
+                  <div class="chip" data-ntcorrect="unsure">Not sure</div>
+                </div>
               </div>
             </div>
 
@@ -491,6 +493,20 @@
         </div>
       </div>
 
+      <div class="img-section">
+        <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px; margin-bottom:10px;">
+          <div>
+            <div class="card-title">Charts &amp; screenshots</div>
+            <div class="card-sub">Setups, backtest examples, key levels — anything worth seeing again</div>
+          </div>
+          <label class="btn btn-sm btn-ghost" style="cursor:pointer; flex:0 0 auto;">
+            + Add images
+            <input type="file" id="dailyImgInput" accept="image/*" multiple style="display:none;">
+          </label>
+        </div>
+        <div class="img-grid" id="dailyImgGrid"></div>
+        <div class="img-hint" id="dailyImgHint"></div>
+      </div>
       <div class="modal-footer">
         <button class="btn btn-danger" id="deleteDailyBtn">Delete note</button>
         <button class="btn btn-primary" id="saveDailyBtn">Save note</button>

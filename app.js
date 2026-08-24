@@ -62,6 +62,7 @@ let state = {
   ntReasons: [],
   ntTags: [],
   ntCorrect: null,
+  dailyImages: [],
   dayViewMode: 'day',
   showEmptyDays: true,
   dailyRange: 'thisMonth',
@@ -2251,6 +2252,7 @@ function renderDayFeed() {
         </span>
         <span class="day-head-spacer"></span>
         <span class="day-head-actions" onclick="event.stopPropagation();">
+          ${entry && entry.images && entry.images.length ? `<span style="font-size:11px; color:var(--text-muted); font-family:var(--font-mono);">${entry.images.length} 🖼</span>` : ''}
           ${entry ? '<span class="day-note-dot" title="Note saved"></span>' : ''}
           <button class="btn btn-sm btn-ghost" onclick="openDailyNote('${date}')">${entry ? 'View note' : '+ Add note'}</button>
         </span>
@@ -2525,7 +2527,93 @@ function setDayType(type) {
   document.getElementById('noTradeSub').textContent = type === 'backtest'
     ? 'What you studied and what it taught you'
     : 'Why you stayed flat — and what you saw';
+  // "Was staying flat the right call?" only makes sense on a genuine no-trade day,
+  // not on a day you deliberately set aside to backtest.
+  const discBlock = document.getElementById('ntDisciplineBlock');
+  if (discBlock) discBlock.classList.toggle('hidden', type === 'backtest');
 }
+
+/* ---------- daily note images ----------
+   Images are downscaled and re-encoded before storing. localStorage is a hard
+   ~5MB budget shared by the whole app, so full-size base64 screenshots would
+   blow it (this has bitten us before). 1400px @ JPEG 0.7 keeps a chart readable
+   at roughly 100-250KB instead of several MB. */
+const IMG_MAX_DIM = 1400;
+const IMG_QUALITY = 0.7;
+const IMG_MAX_PER_DAY = 8;
+
+function compressImage(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        let { width, height } = img;
+        const scale = Math.min(1, IMG_MAX_DIM / Math.max(width, height));
+        width = Math.round(width * scale); height = Math.round(height * scale);
+        const canvas = document.createElement('canvas');
+        canvas.width = width; canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#0f131a'; ctx.fillRect(0, 0, width, height); // flatten transparency
+        ctx.drawImage(img, 0, 0, width, height);
+        resolve(canvas.toDataURL('image/jpeg', IMG_QUALITY));
+      };
+      img.onerror = () => reject(new Error('Could not read that image'));
+      img.src = reader.result;
+    };
+    reader.onerror = () => reject(new Error('Could not read that file'));
+    reader.readAsDataURL(file);
+  });
+}
+
+function renderDailyImages() {
+  const grid = document.getElementById('dailyImgGrid');
+  const hint = document.getElementById('dailyImgHint');
+  const imgs = state.dailyImages || [];
+  if (!imgs.length) {
+    grid.innerHTML = `<div class="img-empty">No images yet — add chart screenshots or backtest examples.</div>`;
+    hint.textContent = `Up to ${IMG_MAX_PER_DAY} images per day. They're compressed automatically to protect browser storage.`;
+    return;
+  }
+  grid.innerHTML = imgs.map((src, i) => `
+    <div class="img-thumb" onclick="openLightbox('${i}')">
+      <img src="${src}" alt="Chart ${i + 1}">
+      <div class="img-remove" onclick="event.stopPropagation(); removeDailyImage(${i});" title="Remove">×</div>
+    </div>`).join('');
+  const kb = Math.round(imgs.reduce((s, x) => s + x.length, 0) / 1024);
+  hint.textContent = `${imgs.length} of ${IMG_MAX_PER_DAY} images · ~${kb} KB stored`;
+}
+
+function openLightbox(i) {
+  const src = state.dailyImages[i];
+  if (!src) return;
+  document.getElementById('lightboxImg').src = src;
+  document.getElementById('lightboxOverlay').classList.add('open');
+}
+
+function removeDailyImage(i) {
+  state.dailyImages.splice(i, 1);
+  renderDailyImages();
+}
+
+document.getElementById('dailyImgInput').addEventListener('change', async function () {
+  const files = [...this.files];
+  this.value = '';
+  if (!files.length) return;
+  const room = IMG_MAX_PER_DAY - state.dailyImages.length;
+  if (room <= 0) { alert(`You can attach up to ${IMG_MAX_PER_DAY} images per day. Remove one first.`); return; }
+  const take = files.slice(0, room);
+  if (files.length > room) showToast(`Only added ${room} — ${IMG_MAX_PER_DAY} image limit per day`);
+  for (const f of take) {
+    try {
+      const data = await compressImage(f);
+      state.dailyImages.push(data);
+    } catch (err) {
+      alert(err.message || 'Could not add that image');
+    }
+  }
+  renderDailyImages();
+});
 
 function openDailyNote(date) {
   state.dailyDate = date;
@@ -2559,7 +2647,9 @@ function openDailyNote(date) {
   state.ntReasons = e && e.ntReasons ? e.ntReasons.slice() : [];
   state.ntTags = e && e.ntTags ? e.ntTags.slice() : [];
   state.ntCorrect = e ? (e.ntCorrect || null) : null;
+  state.dailyImages = e && e.images ? e.images.slice() : [];
   renderNoTradeChips();
+  renderDailyImages();
 
   // Default the day type: saved value wins, otherwise infer from whether trades exist.
   setDayType(e && e.dayType ? e.dayType : (dayTrades.length ? 'traded' : 'notrade'));
@@ -2591,7 +2681,8 @@ document.getElementById('saveDailyBtn').addEventListener('click', () => {
     dayType: state.dayType,
     ntMarket: g('ntMarket'), ntStudied: g('ntStudied'), ntLearned: g('ntLearned'), ntPlan: g('ntPlan'),
     ntCount: g('ntCount'), ntR: g('ntR'), ntWins: g('ntWins'), ntLosses: g('ntLosses'),
-    ntReasons: state.ntReasons.slice(), ntTags: state.ntTags.slice(), ntCorrect: state.ntCorrect
+    ntReasons: state.ntReasons.slice(), ntTags: state.ntTags.slice(), ntCorrect: state.ntCorrect,
+    images: state.dailyImages.slice()
   };
   const hasContent = Object.entries(data).some(([k, v]) => k !== 'date' && (
     (typeof v === 'string' && v) || (Array.isArray(v) && v.length) || (typeof v === 'number') ||
