@@ -2195,7 +2195,13 @@ function renderDayFeed() {
     let cur = new Date(from + 'T00:00:00');
     const stop = new Date((to || todayStr) + 'T00:00:00');
     let guard = 0;
-    while (cur <= stop && guard < 400) { dateSet.add(isoOf(cur)); cur = addDays(cur, 1); guard++; }
+    while (cur <= stop && guard < 400) {
+      const dow = cur.getDay();
+      // Skip weekends — markets are closed. A Sat/Sun with an actual trade or note
+      // is already in dateSet from above, so it still shows.
+      if (dow !== 0 && dow !== 6) dateSet.add(isoOf(cur));
+      cur = addDays(cur, 1); guard++;
+    }
   }
   let dates = [...dateSet].filter(d => (!from || d >= from) && (!to || d <= to));
 
@@ -2207,7 +2213,26 @@ function renderDayFeed() {
     return;
   }
 
-  feed.innerHTML = dates.map(date => {
+  feed.innerHTML = dates.map((date, idx) => {
+    // Week divider: emitted whenever we cross into a new week going down the feed.
+    let divider = '';
+    const wkStart = isoOf(startOfWeek(new Date(date + 'T00:00:00')));
+    const prevWkStart = idx > 0 ? isoOf(startOfWeek(new Date(dates[idx - 1] + 'T00:00:00'))) : null;
+    if (wkStart !== prevWkStart) {
+      const ws = new Date(wkStart + 'T00:00:00'), we = addDays(ws, 6);
+      const wkTrades = trades.filter(t => t.date >= wkStart && t.date <= isoOf(we));
+      const wkStats = computeStats(wkTrades);
+      const thisWeek = wkStart === isoOf(startOfWeek(new Date()));
+      divider = `<div class="week-divider">
+        <span class="week-divider-label">${thisWeek ? 'This week' : ws.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + ' – ' + we.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</span>
+        <span class="week-divider-line"></span>
+        ${wkTrades.length ? `<span class="week-divider-stats">
+          <span class="${wkStats.netPnl >= 0 ? 'pnl-pos' : 'pnl-neg'}">${fmtMoney(wkStats.netPnl, { forceSign: true })}</span>
+          <span class="${wkStats.totalR >= 0 ? 'pnl-pos' : 'pnl-neg'}">${(wkStats.totalR >= 0 ? '+' : '') + wkStats.totalR.toFixed(1)}R</span>
+          <span style="color:var(--text-muted);">${wkTrades.length} trade${wkTrades.length > 1 ? 's' : ''}</span>
+        </span>` : `<span class="week-divider-stats"><span style="color:var(--text-muted);">No trades</span></span>`}
+      </div>`;
+    }
     const dayTrades = trades.filter(t => t.date === date);
     const s = computeStats(dayTrades);
     const entry = getDailyEntry(date);
@@ -2216,7 +2241,7 @@ function renderDayFeed() {
     if (!dayTrades.length && !entry) cls += ' empty-day';
     const d = new Date(date + 'T00:00:00');
     const open = state.openDays.includes(date);
-    return `
+    return divider + `
     <div class="day-card ${cls} ${open ? 'open' : ''}" id="daycard_${date}">
       <div class="day-card-head" onclick="toggleDayCard('${date}')">
         <span class="day-chev">▶</span>
