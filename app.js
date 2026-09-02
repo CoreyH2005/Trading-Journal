@@ -2711,6 +2711,15 @@ document.querySelectorAll('#dayTypeChips .chip').forEach(c =>
   c.addEventListener('click', () => setDayType(c.dataset.daytype)));
 document.querySelectorAll('#ntCorrectChips .chip').forEach(c =>
   c.addEventListener('click', () => { state.ntCorrect = state.ntCorrect === c.dataset.ntcorrect ? null : c.dataset.ntcorrect; renderNoTradeChips(); }));
+// Day rating: "did you follow your plan" + 1-5 execution score. Clicking the active
+// chip again clears it, so a mis-tap isn't stuck.
+document.querySelectorAll('#dailyDisciplineChips .chip').forEach(c =>
+  c.addEventListener('click', () => setDailyDiscipline(state.dailyDiscipline === c.dataset.discipline ? null : c.dataset.discipline)));
+document.querySelectorAll('#dailyRatingChips .chip').forEach(c =>
+  c.addEventListener('click', () => {
+    const v = parseInt(c.dataset.rating, 10);
+    setDailyRating(state.dailyRating === v ? null : v);
+  }));
 
 document.querySelectorAll('.seg-btn[data-dayview]').forEach(b => b.addEventListener('click', () => {
   document.querySelectorAll('.seg-btn[data-dayview]').forEach(x => x.classList.remove('active'));
