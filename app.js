@@ -295,7 +295,8 @@ function computeStats(trades) {
   const avgLoss = losses.length ? grossLoss / losses.length : 0;
   const avgHold = total ? trades.reduce((s, t) => s + (t.holdMinutes || 0), 0) / total : 0;
   const ruleFollowedCount = trades.filter(t => t.ruleFollowed).length;
-  const adherence = total ? (ruleFollowedCount / total) * 100 : 0;
+  const ruleMarked = trades.filter(t => typeof t.ruleFollowed === 'boolean').length;
+  const adherence = ruleMarked ? (ruleFollowedCount / ruleMarked) * 100 : 0;
   const totalR = trades.reduce((s, t) => s + (parseFloat(t.rMultiple) || 0), 0);
   return { total, wins: wins.length, losses: losses.length, bes: bes.length, netPnl, grossWin, grossLoss, winRate, profitFactor, avgWin, avgLoss, avgHold, adherence, totalR };
 }
@@ -814,7 +815,8 @@ function syncLeaderTrades() {
   // identity/account and its stripped screenshots).
   const SYNC_FIELDS = ['symbol', 'direction', 'session', 'model', 'setupName', 'date',
     'entryTime', 'contracts', 'pnl', 'outcome', 'rMultiple', 'holdMinutes', 'timeframe',
-    'premiumDiscount', 'ruleFollowed', 'mistakeTags', 'note'];
+    'premiumDiscount', 'ruleFollowed', 'mistakeTags', 'note',
+    'setupId', 'level', 'stopPts', 'stateBefore', 'checks'];
 
   leaderTrades.forEach(lt => {
     // Ensure this leader trade has a batchId so its copies can be grouped.
@@ -1003,7 +1005,7 @@ function renderJournal() {
           <span class="badge badge-model">${escapeHtml(leader.setupName || leader.model)}</span>
           ${leader.timeframe ? `<span class="badge badge-tf">${escapeHtml(leader.timeframe)}</span>` : ''}
           ${leader.premiumDiscount ? `<span class="badge badge-pd badge-pd-${leader.premiumDiscount.toLowerCase()}">${escapeHtml(leader.premiumDiscount)}</span>` : ''}
-          ${!leader.ruleFollowed ? `<span class="badge badge-rule-broken">Rule broken</span>` : ''}
+          ${leader.ruleFollowed === false ? `<span class="badge badge-rule-broken">Rule broken</span>` : ''}
         </div>
         <div class="trade-entry-note">${escapeHtml(leader.note || 'No notes added.')}</div>
         <div style="margin-top:8px;">
@@ -1036,7 +1038,7 @@ function tradeCardHtml(t) {
         <div class="trade-entry-pnl ${t.pnl >= 0 ? 'pnl-pos' : 'pnl-neg'}">${fmtMoney(t.pnl, { forceSign: true })}</div>
         <div class="outcome-pill ${outcomeCls}">${outcomeCls === 'be' ? 'BE' : outcomeCls}</div>
         <div class="trade-entry-date">${fmtDateShort(t.date)}${t.entryTime ? ' · ' + t.entryTime : ''}</div>
-        ${t.rMultiple ? `<div class="trade-entry-date">${t.rMultiple}R</div>` : ''}
+        ${t.rMultiple != null && t.rMultiple !== '' ? `<div class="trade-entry-date">${t.rMultiple}R</div>` : ''}
       </div>
       <div>
         <div class="trade-entry-badges">
@@ -1046,7 +1048,7 @@ function tradeCardHtml(t) {
           <span class="badge badge-model">${escapeHtml(t.setupName || t.model)}</span>
           ${t.timeframe ? `<span class="badge badge-tf">${escapeHtml(t.timeframe)}</span>` : ''}
           ${t.premiumDiscount ? `<span class="badge badge-pd badge-pd-${t.premiumDiscount.toLowerCase()}">${escapeHtml(t.premiumDiscount)}</span>` : ''}
-          ${!t.ruleFollowed ? `<span class="badge badge-rule-broken">Rule broken</span>` : ''}
+          ${t.ruleFollowed === false ? `<span class="badge badge-rule-broken">Rule broken</span>` : ''}
           ${t.copiedFromLeader ? `<span class="badge badge-tf" title="Auto-copied from leader account">Copied</span>` : ''}
           ${(t.mistakeTags || []).map(m => `<span class="badge badge-rule-broken">${escapeHtml(m)}</span>`).join('')}
         </div>
@@ -1097,7 +1099,7 @@ function viewTradeDetail(id) {
     <div class="detail-grid">
       <div class="detail-stat"><div class="detail-stat-label">Net P&L</div><div class="detail-stat-value" style="color:${t.pnl >= 0 ? 'var(--green)' : 'var(--red)'}">${fmtMoney(t.pnl, { forceSign: true })}</div></div>
       <div class="detail-stat"><div class="detail-stat-label">Outcome</div><div class="detail-stat-value"><span class="outcome-pill ${getOutcome(t)}">${getOutcome(t) === 'be' ? 'BE' : getOutcome(t)}</span></div></div>
-      <div class="detail-stat"><div class="detail-stat-label">R Multiple</div><div class="detail-stat-value">${t.rMultiple || '—'}</div></div>
+      <div class="detail-stat"><div class="detail-stat-label">R Multiple</div><div class="detail-stat-value">${t.rMultiple ?? '—'}</div></div>
       <div class="detail-stat"><div class="detail-stat-label">Hold time</div><div class="detail-stat-value">${t.holdMinutes ? t.holdMinutes + ' min' : '—'}</div></div>
       <div class="detail-stat"><div class="detail-stat-label">Entered at</div><div class="detail-stat-value" style="font-size:14px;">${t.entryTime || '—'}</div></div>
       <div class="detail-stat"><div class="detail-stat-label">Account</div><div class="detail-stat-value" style="font-size:12px;">${acc ? escapeHtml(acc.name) : '—'}</div></div>
@@ -1105,6 +1107,9 @@ function viewTradeDetail(id) {
       <div class="detail-stat"><div class="detail-stat-label">Model</div><div class="detail-stat-value" style="font-size:12px;">${escapeHtml(t.model)}</div></div>
       <div class="detail-stat"><div class="detail-stat-label">Timeframe</div><div class="detail-stat-value" style="font-size:12px;">${t.timeframe ? escapeHtml(t.timeframe) : '—'}</div></div>
       <div class="detail-stat"><div class="detail-stat-label">Premium / discount</div><div class="detail-stat-value" style="font-size:12px;">${t.premiumDiscount ? escapeHtml(t.premiumDiscount) : '—'}</div></div>
+      <div class="detail-stat"><div class="detail-stat-label">Level swept</div><div class="detail-stat-value" style="font-size:12px;">${t.level ? escapeHtml(t.level) : '—'}</div></div>
+      <div class="detail-stat"><div class="detail-stat-label">Stop (points)</div><div class="detail-stat-value">${t.stopPts ?? '—'}</div></div>
+      <div class="detail-stat"><div class="detail-stat-label">State before</div><div class="detail-stat-value" style="font-size:12px;">${t.stateBefore ? escapeHtml(t.stateBefore) : '—'}</div></div>
     </div>
     <div class="detail-notes-section">
       <div class="detail-notes-label">Notes / reasoning</div>
@@ -1179,7 +1184,7 @@ function openLogTradeModal() {
   state.editingTradeId = null;
   state.pendingScreenshots = [];
   state.selectedMistakeTags = [];
-  state.ruleFollowed = true;
+  state.ruleFollowed = null;
   state.outcomeManuallySet = false;
   setOutcome('win');
   document.getElementById('tradeModalTitle').textContent = 'Log trade';
@@ -1190,9 +1195,10 @@ function openLogTradeModal() {
   document.getElementById('tradeTime').value = new Date().toTimeString().slice(0, 5);
   document.getElementById('tradeSymbol').value = 'NQ';
   document.getElementById('tradeContracts').value = 1;
-  document.getElementById('ruleToggle').classList.add('on');
   document.querySelectorAll('#mistakeChips .chip').forEach(c => c.classList.remove('selected'));
+  paintRuleChips();
   renderThumbGrid();
+  if (window.modelFormSync) modelFormSync(null);
   openModal('tradeModalOverlay');
 }
 
@@ -1218,14 +1224,15 @@ function editTrade(id) {
   document.getElementById('tradeModel').value = t.setupId ? `setup:${t.setupId}` : `tag:${t.model}`;
   document.getElementById('tradeContracts').value = t.contracts;
   document.getElementById('tradePnl').value = t.pnl;
-  document.getElementById('tradeR').value = t.rMultiple || '';
+  document.getElementById('tradeR').value = t.rMultiple ?? '';
   document.getElementById('tradeHold').value = t.holdMinutes || '';
   document.getElementById('tradeTimeframe').value = t.timeframe || '';
   document.getElementById('tradePremiumDiscount').value = t.premiumDiscount || '';
   document.getElementById('tradeNote').value = t.note || '';
-  document.getElementById('ruleToggle').classList.toggle('on', t.ruleFollowed);
+  paintRuleChips();
   document.querySelectorAll('#mistakeChips .chip').forEach(c => c.classList.toggle('selected', state.selectedMistakeTags.includes(c.dataset.tag)));
   renderThumbGrid();
+  if (window.modelFormSync) modelFormSync(t);
   openModal('tradeModalOverlay');
 }
 
@@ -1250,9 +1257,12 @@ document.getElementById('dashDateTo').addEventListener('change', function () {
 });
 document.getElementById('journalLogTradeBtn').addEventListener('click', openLogTradeModal);
 
-document.getElementById('ruleToggle').addEventListener('click', function () {
-  this.classList.toggle('on');
-  state.ruleFollowed = this.classList.contains('on');
+function paintRuleChips() {
+  document.querySelectorAll('#ruleChips .chip').forEach(c =>
+    c.classList.toggle('selected', String(state.ruleFollowed) === c.dataset.rule));
+}
+document.querySelectorAll('#ruleChips .chip').forEach(chip => {
+  chip.addEventListener('click', () => { state.ruleFollowed = chip.dataset.rule === 'true'; paintRuleChips(); });
 });
 
 document.querySelectorAll('#mistakeChips .chip').forEach(chip => {
@@ -1282,24 +1292,20 @@ document.getElementById('tradePnl').addEventListener('input', function () {
 });
 
 document.getElementById('tradeFileDrop').addEventListener('click', () => document.getElementById('tradeScreenshot').click());
-document.getElementById('tradeScreenshot').addEventListener('change', e => {
+document.getElementById('tradeScreenshot').addEventListener('change', async e => {
   const files = Array.from(e.target.files || []);
-  if (!files.length) return;
-  let remaining = files.length;
-  files.forEach(file => {
-    const reader = new FileReader();
-    reader.onload = ev => {
-      state.pendingScreenshots.push(ev.target.result);
-      remaining--;
-      if (remaining === 0) renderThumbGrid();
-    };
-    reader.readAsDataURL(file);
-  });
   e.target.value = '';
+  for (const file of files) {
+    try { state.pendingScreenshots.push(await compressImage(file)); }
+    catch (err) { alert(err.message); }
+  }
+  renderThumbGrid();
 });
 
 document.getElementById('tradeForm').addEventListener('submit', e => {
   e.preventDefault();
+  if (state.ruleFollowed !== true && state.ruleFollowed !== false) { alert('Mark whether you followed your rules: Yes or No.'); return; }
+  if (window.modelCheck && !modelCheck()) return;
   const modelVal = document.getElementById('tradeModel').value;
   let setupId = null, setupName = null, modelTag;
   if (modelVal.startsWith('setup:')) {
@@ -1333,6 +1339,7 @@ document.getElementById('tradeForm').addEventListener('submit', e => {
     screenshots: state.pendingScreenshots.slice(),
     screenshot: state.pendingScreenshots[0] || null
   };
+  if (window.modelFields) Object.assign(data, modelFields());
   let copiedCount = 0;
   if (state.editingTradeId) {
     const t = state.trades.find(x => x.id === state.editingTradeId);
@@ -1534,7 +1541,7 @@ function renderBreakdown() {
     tfPdRow.style.display = 'none';
   }
 
-  const ruleGroups = groupBy(t => t.ruleFollowed ? 'Rule followed' : 'Rule broken');
+  const ruleGroups = groupBy(t => t.ruleFollowed === true ? 'Rule followed' : (t.ruleFollowed === false ? 'Rule broken' : 'Not marked'));
   renderTable('breakdownRuleTable', rowsFor(ruleGroups), 'Discipline');
 
   const dowNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -1975,7 +1982,7 @@ function runWeeklyAnalysis() {
   });
 
   // Rule adherence split
-  const followed = trades.filter(t => t.ruleFollowed !== false);
+  const followed = trades.filter(t => t.ruleFollowed === true);
   const broken = trades.filter(t => t.ruleFollowed === false);
   const fS = statsFor(followed), bS = statsFor(broken);
   if (broken.length) {
@@ -2778,6 +2785,7 @@ function exportBackup() {
     playbook: state.playbook, certificates: state.certificates,
     expenses: state.expenses, payouts: state.payouts, manualFinance: state.manualFinance,
     dailyEntries: state.dailyEntries,
+    lab: state.lab || [],
     exportedAt: new Date().toISOString()
   };
   downloadFile('edge-backup-' + todayISO() + '.json', JSON.stringify(data, null, 2), 'application/json');
@@ -2787,7 +2795,7 @@ document.getElementById('exportCsvBtn').addEventListener('click', () => {
   const headers = ['date', 'accountName', 'symbol', 'direction', 'session', 'model', 'contracts', 'pnl', 'rMultiple', 'holdMinutes', 'ruleFollowed', 'mistakeTags', 'note'];
   const rows = state.trades.map(t => {
     const acc = getAccount(t.accountId);
-    return [t.date, acc ? acc.name : '', t.symbol, t.direction, t.session, t.model, t.contracts, t.pnl, t.rMultiple || '', t.holdMinutes || '', t.ruleFollowed, (t.mistakeTags || []).join(';'), (t.note || '').replace(/[\r\n]+/g, ' ').replace(/"/g, "'")]
+    return [t.date, acc ? acc.name : '', t.symbol, t.direction, t.session, t.model, t.contracts, t.pnl, t.rMultiple ?? '', t.holdMinutes || '', t.ruleFollowed, (t.mistakeTags || []).join(';'), (t.note || '').replace(/[\r\n]+/g, ' ').replace(/"/g, "'")]
       .map(v => `"${v}"`).join(',');
   });
   downloadFile('edge-trades-' + todayISO() + '.csv', headers.join(',') + '\n' + rows.join('\n'), 'text/csv');
@@ -2819,6 +2827,8 @@ document.getElementById('restoreFileInput').addEventListener('change', e => {
       state.payouts = data.payouts || [];
       state.manualFinance = data.manualFinance || { payoutTotal: null, expenseTotal: null };
       state.dailyEntries = data.dailyEntries || [];
+      state.lab = data.lab || [];
+      if (window.saveLab) saveLab();
       saveAccounts(); saveTrades(); saveReviews(); savePlaybook(); saveCertificates(); saveExpenses(); savePayouts(); saveManualFinance(); saveDaily();
       renderAccountSwitcher(); renderAll();
       showToast('Backup restored');
@@ -2832,6 +2842,7 @@ document.getElementById('clearDataBtn').addEventListener('click', () => {
   state.accounts = []; state.trades = []; state.reviews = [];
   state.playbook = { rules: '', setups: [] }; state.certificates = [];
   state.expenses = []; state.payouts = []; state.manualFinance = { payoutTotal: null, expenseTotal: null }; state.dailyEntries = [];
+  state.lab = []; if (window.saveLab) saveLab();
   saveAccounts(); saveTrades(); saveReviews(); savePlaybook(); saveCertificates(); saveExpenses(); savePayouts(); saveManualFinance(); saveDaily();
   renderAccountSwitcher(); renderAll();
   showToast('All data cleared');
@@ -2922,7 +2933,7 @@ function doCsvImport() {
       session: 'NY AM', model: 'Other',
       contracts: idx.contracts >= 0 ? parseFloat(row[idx.contracts]) || 1 : 1,
       pnl, rMultiple: null, holdMinutes: null,
-      ruleFollowed: true, mistakeTags: [],
+      ruleFollowed: null, mistakeTags: [],
       note: idx.note >= 0 ? row[idx.note] : '',
       screenshot: null
     });

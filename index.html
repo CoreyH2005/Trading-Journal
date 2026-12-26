@@ -48,6 +48,9 @@
     <li class="nav-item" data-page="playbook">
       <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg></span> Playbook
     </li>
+    <li class="nav-item" data-page="model">
+      <span class="nav-icon">◎</span> Model 1.1
+    </li>
     <li class="nav-item" data-page="breakdown">
       <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg></span> Breakdown
     </li>
@@ -164,6 +167,8 @@
   </section>
 
   <!-- ===== ACCOUNTS ===== -->
+  <section class="page" id="page-model"></section>
+
   <section class="page" id="page-accounts">
     <div class="page-header">
       <div>
@@ -836,12 +841,27 @@
         </div>
 
         <div class="form-field full">
-          <label>Rule followed?</label>
-          <div class="toggle-row">
-            <span style="font-size:12.5px; color:var(--text-secondary);">Traded fully within your plan</span>
-            <div class="toggle-switch on" id="ruleToggle"></div>
+          <label>Rules followed?</label>
+          <div class="chip-select" id="ruleChips">
+            <div class="chip" data-rule="true">Yes, fully</div>
+            <div class="chip" data-rule="false">No</div>
           </div>
         </div>
+
+        <div class="form-field">
+          <label>Level swept</label>
+          <select id="tradeLevel"><option value="">—</option><option>Session high/low</option><option>Hourly high/low</option></select>
+        </div>
+        <div class="form-field">
+          <label>Stop (points)</label>
+          <input type="number" id="tradeStop" step="0.25" min="0" placeholder="e.g. 20">
+          <div id="sizeHint" style="font-size:11.5px; color:var(--text-secondary); margin-top:4px;"></div>
+        </div>
+        <div class="form-field full">
+          <label>State before entry</label>
+          <select id="tradeState"><option value="">—</option><option>Calm</option><option>Rushed / FOMO</option><option>Chasing a loss</option><option>Tired</option><option>Overconfident</option></select>
+        </div>
+        <div class="form-field full" id="modelChecks"></div>
 
         <div class="form-field full">
           <label>Mistake tags (optional)</label>
@@ -1084,6 +1104,7 @@
 </div>
 
 <script src="chart.umd.min.js"></script>
-<script src="app.js"></script>
+<script src="app.js?v=2"></script>
+<script src="model.js?v=2"></script>
 </body>
 </html>
